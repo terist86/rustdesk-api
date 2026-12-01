@@ -58,6 +58,14 @@ func (abc *AddressBookCollection) Create(c *gin.Context) {
 // @Router /admin/my/address_book_collection/list [get]
 // @Security token
 func (abc *AddressBookCollection) ListShared(c *gin.Context) {
+	// The admin's book names are only needed in team mode, where members file
+	// devices into them (the web UI calls this only then). Otherwise only
+	// admins may list them.
+	u := service.AllService.UserService.CurUser(c)
+	if !global.Config.App.TeamMode && !service.AllService.UserService.IsAdmin(u) {
+		response.Fail(c, 101, response.TranslateMsg(c, "NoAccess"))
+		return
+	}
 	query := &admin.AddressBookCollectionQuery{}
 	if err := c.ShouldBindQuery(query); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
