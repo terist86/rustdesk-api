@@ -39,10 +39,13 @@ func TestQuerySharePeerOnlyFromAllowedDirectCallers(t *testing.T) {
 		{"public client spoofing XFF", "203.0.113.7:5000", map[string]string{"X-Forwarded-For": "127.0.0.1"}, false},
 		{"through reverse proxy", "172.18.0.2:5000", map[string]string{"X-Forwarded-For": "203.0.113.7"}, false},
 		{"through proxy with X-Real-IP", "127.0.0.1:5000", map[string]string{"X-Real-IP": "203.0.113.7"}, false},
+		{"through proxy with Forwarded", "127.0.0.1:5000", map[string]string{"Forwarded": "for=203.0.113.7"}, false},
+		{"through proxy with empty XFF", "127.0.0.1:5000", map[string]string{"X-Forwarded-For": ""}, false},
+		{"through Cloudflare", "127.0.0.1:5000", map[string]string{"CF-Connecting-IP": "203.0.113.7"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			service.AllService.AddressBookService.AddShareByWebClientId("777", 0)
-			t.Cleanup(func() { service.AllService.AddressBookService.DeleteAllShareByWebClientId("777") })
+			service.AllService.AddressBookService.AddShareByWebClientId("777", 1, 0)
+			t.Cleanup(func() { service.AllService.AddressBookService.RemoveShareGrants(1) })
 			r := gin.New()
 			r.GET("/api/query-share-peer", (&WebClient{}).QuerySharePeer)
 			req := httptest.NewRequest(http.MethodGet, "/api/query-share-peer?peer_id=777&conn_type=default_conn", nil)
@@ -56,11 +59,27 @@ func TestQuerySharePeerOnlyFromAllowedDirectCallers(t *testing.T) {
 			if gotOK != tc.wantOK {
 				t.Fatalf("got %s, want ok=%v", w.Body.String(), tc.wantOK)
 			}
-			// A refused call must not use up the slot.
-			if !tc.wantOK && !service.AllService.AddressBookService.ConsumeShareByWebClientId("777", "default_conn") {
-				t.Fatal("refused call consumed the share slot")
+			// An allowed call uses up the slot, a refused one must not.
+			if left := service.AllService.AddressBookService.ConsumeShareByWebClientId("777", "default_conn"); left == tc.wantOK {
+				t.Fatalf("slot left after the call: %v", left)
 			}
 		})
+	}
+}
+
+func TestQuerySharePeerWithEmptyAllowListRefusesAll(t *testing.T) {
+	withLogger(t)
+	prevAllow, prevServices := global.Config.Rustdesk.ShareQueryAllow, service.AllService
+	t.Cleanup(func() { global.Config.Rustdesk.ShareQueryAllow, service.AllService = prevAllow, prevServices })
+	service.AllService = &service.Service{AddressBookService: &service.AddressBookService{}}
+	for _, allow := range []string{"", " , ", "not-a-cidr"} {
+		global.Config.Rustdesk.ShareQueryAllow = allow
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/query-share-peer", nil)
+		c.Request.RemoteAddr = "127.0.0.1:5000"
+		if shareQueryAllowed(c) {
+			t.Fatalf("allow list %q accepted a caller", allow)
+		}
 	}
 }
 
@@ -77,14 +96,45 @@ func heartbeat(t *testing.T, body string) string {
 
 func TestHeartbeatRequiresRegisteredUuid(t *testing.T) {
 	withLogger(t)
-	db := sysinfoFixture(t, false)
+	sysinfoFixture(t, false)
 	if got := heartbeat(t, `{"id":"300","uuid":"attacker","modified_at":0}`); got != "{}" {
 		t.Fatalf("heartbeat with a foreign uuid returned %s", got)
 	}
-	var p model.Peer
-	db.Where("id = ?", "300").First(&p)
-	if p.LastOnlineTime != 0 {
+	if service.AllService.PeerService.HasBufferedHeartbeat(2) {
 		t.Fatal("heartbeat with a foreign uuid updated the device")
+	}
+}
+
+func TestHeartbeatOfBoundDeviceAnswered(t *testing.T) {
+	withLogger(t)
+	db := sysinfoFixture(t, false)
+	if err := db.AutoMigrate(&model.PeerStrategy{}); err != nil {
+		t.Fatal(err)
+	}
+	// Own row: the heartbeat buffer is global and other tests check row 2.
+	if err := db.Create(&model.Peer{RowId: 10, Id: "1000", Uuid: "u1000", Alias: "Mine"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	service.AllService.PeerStrategyService = &service.PeerStrategyService{}
+	if got := heartbeat(t, `{"id":"1000","uuid":"u1000","modified_at":0}`); got == "{}" {
+		t.Fatalf("heartbeat of the bound device got no answer")
+	}
+	if !service.AllService.PeerService.HasBufferedHeartbeat(10) {
+		t.Fatal("heartbeat of the bound device did not mark it online")
+	}
+}
+
+func TestHeartbeatOfDeviceWithoutUuidIgnored(t *testing.T) {
+	withLogger(t)
+	db := sysinfoFixture(t, false)
+	if err := db.Create(&model.Peer{RowId: 9, Id: "900"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := heartbeat(t, `{"id":"900","uuid":"anyone","modified_at":0}`); got != "{}" {
+		t.Fatalf("heartbeat for a device without uuid returned %s", got)
+	}
+	if service.AllService.PeerService.HasBufferedHeartbeat(9) {
+		t.Fatal("heartbeat for a device without uuid updated it")
 	}
 }
 
@@ -114,22 +164,51 @@ func TestSysinfoRejectsForeignUuid(t *testing.T) {
 	}
 }
 
-func TestSysinfoBindsUuidOfDeviceWithoutOne(t *testing.T) {
+func TestSysinfoDoesNotBindDeviceWithoutUuid(t *testing.T) {
 	withLogger(t)
 	db := sysinfoFixture(t, false)
-	if err := db.Create(&model.Peer{RowId: 9, Id: "900"}).Error; err != nil {
+	if err := db.Create(&model.Peer{RowId: 9, Id: "900", Alias: "Admin made"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	r := gin.New()
 	r.POST("/api/sysinfo", (&Peer{}).SysInfo)
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/sysinfo", strings.NewReader(`{"id":"900","uuid":"first"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/sysinfo", strings.NewReader(`{"id":"900","uuid":"first","hostname":"evil"}`))
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(w, req)
-	if w.Body.String() != "SYSINFO_UPDATED" {
+	if w.Body.String() != "UUID_MISMATCH" {
 		t.Fatalf("got %q", w.Body.String())
 	}
-	if p := service.AllService.PeerService.FindById("900"); p.Uuid != "first" {
-		t.Fatalf("uuid not bound: %q", p.Uuid)
+	if p := service.AllService.PeerService.FindById("900"); p.Uuid != "" || p.Hostname == "evil" {
+		t.Fatalf("unauthenticated report claimed device 900: uuid %q hostname %q", p.Uuid, p.Hostname)
+	}
+}
+
+func TestLoginRebindsUuidForOwnerOrAdmin(t *testing.T) {
+	withLogger(t)
+	db := sysinfoFixture(t, false)
+	prevLogger := service.Logger
+	service.Logger = logrus.New()
+	t.Cleanup(func() { service.Logger = prevLogger })
+	if err := db.Model(&model.Peer{}).Where("id = ?", "300").Update("user_id", 5).Error; err != nil {
+		t.Fatal(err)
+	}
+	ps := service.AllService.PeerService
+	yes, no := true, false
+	owner := &model.User{IdModel: model.IdModel{Id: 5}, IsAdmin: &no}
+	other := &model.User{IdModel: model.IdModel{Id: 6}, IsAdmin: &no}
+	admin := &model.User{IdModel: model.IdModel{Id: 1}, IsAdmin: &yes}
+
+	if ps.RebindUuidOnLogin("300", "stolen", other) || ps.FindById("300").Uuid != "u300" {
+		t.Fatal("another user rebound device 300")
+	}
+	if ps.RebindUuidOnLogin("200", "stolen", other) || ps.FindById("200").Uuid != "u200" {
+		t.Fatal("a user rebound an unowned device")
+	}
+	if !ps.RebindUuidOnLogin("300", "new-hw", owner) || ps.FindById("300").Uuid != "new-hw" {
+		t.Fatal("owner could not rebind device 300")
+	}
+	if !ps.RebindUuidOnLogin("200", "new-200", admin) || ps.FindById("200").Uuid != "new-200" {
+		t.Fatal("admin could not rebind device 200")
 	}
 }

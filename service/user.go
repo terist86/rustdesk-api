@@ -107,6 +107,10 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 	llog.UserTokenId = ut.UserId
 	DB.Create(llog)
 	if llog.Uuid != "" {
+		// Only RustDesk clients report the device's own ID and uuid.
+		if llog.Client != model.LoginLogClientWeb && llog.Client != model.LoginLogClientWebAdmin {
+			AllService.PeerService.RebindUuidOnLogin(llog.DeviceId, llog.Uuid, u)
+		}
 		AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)
 	}
 	return ut

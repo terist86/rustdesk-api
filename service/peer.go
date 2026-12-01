@@ -36,6 +36,15 @@ func (ps *PeerService) BufferHeartbeat(rowId uint, t int64, ip string) {
 	heartbeatBuffer[rowId] = &heartbeatEntry{Time: t, Ip: ip}
 }
 
+// HasBufferedHeartbeat reports whether a heartbeat of the device is waiting to
+// be written.
+func (ps *PeerService) HasBufferedHeartbeat(rowId uint) bool {
+	heartbeatMu.Lock()
+	defer heartbeatMu.Unlock()
+	_, ok := heartbeatBuffer[rowId]
+	return ok
+}
+
 func (ps *PeerService) flushHeartbeatBuffer() {
 	heartbeatMu.Lock()
 	if len(heartbeatBuffer) == 0 {
@@ -106,6 +115,29 @@ func (ps *PeerService) UuidBindUserId(deviceId string, uuid string, userId uint)
 			})
 		}*/
 	}
+}
+
+// RebindUuidOnLogin binds device deviceId to uuid when its owner or an admin
+// logs in on it with a different uuid (new hardware, reinstall, regenerated
+// key). It is the recovery path for devices that /api/sysinfo and
+// /api/heartbeat refuse because of a uuid mismatch. Reports whether it rebound.
+func (ps *PeerService) RebindUuidOnLogin(deviceId, uuid string, u *model.User) bool {
+	if deviceId == "" || uuid == "" || u == nil {
+		return false
+	}
+	peer := ps.FindById(deviceId)
+	if peer.RowId == 0 || peer.Uuid == uuid {
+		return false
+	}
+	if !AllService.UserService.IsAdmin(u) && (peer.UserId == 0 || peer.UserId != u.Id) {
+		return false
+	}
+	if err := DB.Model(&model.Peer{}).Where("row_id = ?", peer.RowId).Update("uuid", uuid).Error; err != nil {
+		Logger.Warn("rebind uuid of peer ", deviceId, ": ", err)
+		return false
+	}
+	Logger.Info("peer ", deviceId, " rebound to a new uuid by user ", u.Id)
+	return true
 }
 
 // UuidUnbindUserId 解绑用户id, 用于用户注销

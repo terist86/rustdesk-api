@@ -12,12 +12,19 @@ import (
 	"time"
 )
 
-// SharePeerIds holds, per shared peer ID, the connection types a web-client
-// share may still use once, with the time the share link expires (zero time:
-// the share does not expire).
+// shareGrants holds, per shared peer ID, the web-client shares hbbs may still
+// let through. Each share (share record) has its own grant: the connection
+// types it may still use once and the time its link expires (zero time: the
+// share does not expire).
+type shareGrant struct {
+	shareId   uint
+	deadline  time.Time
+	connTypes map[string]bool
+}
+
 var (
-	SharePeerIds   = make(map[string]map[string]time.Time)
-	SharePeerIdsMu sync.Mutex
+	shareGrants   = make(map[string][]*shareGrant)
+	shareGrantsMu sync.Mutex
 )
 
 // 所有连接类型
@@ -206,52 +213,84 @@ func (s *AddressBookService) UpdateAll(u *model.AddressBook) error {
 
 // ShareByWebClient 分享
 func (s *AddressBookService) ShareByWebClient(m *model.ShareRecord) error {
-	s.AddShareByWebClientId(m.PeerId, m.Expire)
 	m.ShareToken = uuid.New().String()
-	return DB.Create(m).Error
+	if err := DB.Create(m).Error; err != nil {
+		return err
+	}
+	s.AddShareByWebClientId(m.PeerId, m.Id, m.Expire)
+	return nil
 }
 
-// 添加ShareByWebClient PeerId，初始化所有连接类型
-// expireSeconds is the share link's lifetime (0: no expiry); the slots expire
-// with it, so an unused share no longer keeps them open until a restart.
-func (s *AddressBookService) AddShareByWebClientId(id string, expireSeconds int64) {
-	SharePeerIdsMu.Lock()
-	defer SharePeerIdsMu.Unlock()
+// AddShareByWebClientId opens all connection types of peer id for one share.
+// expireSeconds is the share link's lifetime (0: no expiry; negative: already
+// expired, nothing is opened); the slots expire with it.
+func (s *AddressBookService) AddShareByWebClientId(id string, shareId uint, expireSeconds int64) {
+	if expireSeconds < 0 {
+		return
+	}
 	var deadline time.Time
 	if expireSeconds > 0 {
 		deadline = time.Now().Add(time.Duration(expireSeconds) * time.Second)
 	}
-	connTypes := make(map[string]time.Time)
+	g := &shareGrant{shareId: shareId, deadline: deadline, connTypes: make(map[string]bool)}
 	for _, ct := range ShareConnTypes {
-		connTypes[ct] = deadline
+		g.connTypes[ct] = true
 	}
-	SharePeerIds[id] = connTypes
+	shareGrantsMu.Lock()
+	defer shareGrantsMu.Unlock()
+	shareGrants[id] = append(shareGrants[id], g)
 }
 
-// ConsumeShareByWebClientId 查询并消费（删除）指定连接类型，返回是否存在
+// ConsumeShareByWebClientId uses up connType of one still valid share of peer
+// id and reports whether there was one. Expired grants are dropped.
 func (s *AddressBookService) ConsumeShareByWebClientId(id string, connType string) bool {
-	SharePeerIdsMu.Lock()
-	defer SharePeerIdsMu.Unlock()
-	connTypes, ok := SharePeerIds[id]
-	if !ok {
-		return false
+	shareGrantsMu.Lock()
+	defer shareGrantsMu.Unlock()
+	now := time.Now()
+	found := false
+	kept := shareGrants[id][:0]
+	for _, g := range shareGrants[id] {
+		if !g.deadline.IsZero() && !now.Before(g.deadline) {
+			continue
+		}
+		if !found && g.connTypes[connType] {
+			delete(g.connTypes, connType)
+			found = true
+		}
+		if len(g.connTypes) > 0 {
+			kept = append(kept, g)
+		}
 	}
-	deadline, exists := connTypes[connType]
-	if !exists {
-		return false
+	if len(kept) == 0 {
+		delete(shareGrants, id)
+	} else {
+		shareGrants[id] = kept
 	}
-	delete(connTypes, connType)
-	if len(connTypes) == 0 {
-		delete(SharePeerIds, id)
-	}
-	return deadline.IsZero() || time.Now().Before(deadline)
+	return found
 }
 
-// DeleteAllShareByWebClientId 清理所有连接类型
-func (s *AddressBookService) DeleteAllShareByWebClientId(id string) {
-	SharePeerIdsMu.Lock()
-	defer SharePeerIdsMu.Unlock()
-	delete(SharePeerIds, id)
+// RemoveShareGrants drops the slots of the given shares (deleted or expired
+// share records); other shares of the same peers keep theirs.
+func (s *AddressBookService) RemoveShareGrants(shareIds ...uint) {
+	drop := make(map[uint]bool, len(shareIds))
+	for _, id := range shareIds {
+		drop[id] = true
+	}
+	shareGrantsMu.Lock()
+	defer shareGrantsMu.Unlock()
+	for peerId, grants := range shareGrants {
+		kept := grants[:0]
+		for _, g := range grants {
+			if !drop[g.shareId] {
+				kept = append(kept, g)
+			}
+		}
+		if len(kept) == 0 {
+			delete(shareGrants, peerId)
+		} else {
+			shareGrants[peerId] = kept
+		}
+	}
 }
 
 // SharedPeer
