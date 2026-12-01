@@ -15,6 +15,7 @@ const (
 
 type App struct {
 	DeviceAddressBooks bool          `mapstructure:"device-address-books"`
+	PresetAddressBook  bool          `mapstructure:"preset-address-book"` // trust preset address book fields from unauthenticated /api/sysinfo for new devices; off by default
 	WebClient          int           `mapstructure:"web-client"`
 	Register           bool          `mapstructure:"register"`
 	RegisterStatus     int           `mapstructure:"register-status"`
@@ -78,6 +79,7 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	v.SetEnvPrefix("RUSTDESK_API")
 	// A registered default also makes env-only opt-in visible to Unmarshal.
 	v.SetDefault("app.device-address-books", false)
+	v.SetDefault("app.preset-address-book", false)
 	// An older config.yaml lacks these, and their zero values break logins.
 	// Don't default from conf/config.yaml: much of it is placeholders.
 	v.SetDefault("app.captcha-threshold", 3)

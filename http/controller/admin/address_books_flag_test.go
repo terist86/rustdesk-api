@@ -31,6 +31,20 @@ func TestDisabledSchemeRestoresLegacyInventory(t *testing.T) {
 	}
 }
 
+func TestLegacyInventoryHidesUnclaimedDevicesFromRegularUsers(t *testing.T) {
+	fixture(t)
+	legacyMode(t)
+	prevTeamMode := global.Config.App.TeamMode
+	t.Cleanup(func() { global.Config.App.TeamMode = prevTeamMode })
+	global.Config.App.TeamMode = false
+	r := call(t, 2, (&my.Peer{}).List, "GET", "/list?page=1", "")
+	success(t, r)
+	data := r["data"].(map[string]interface{})
+	if data["total"] != float64(1) || data["list"].([]interface{})[0].(map[string]interface{})["id"] != "103" {
+		t.Fatalf("regular user must see only their own device: %v", data)
+	}
+}
+
 func TestDisabledSchemeRestoresLegacyCleanupAndAlias(t *testing.T) {
 	db := fixture(t)
 	legacyMode(t)
@@ -186,5 +200,25 @@ func TestDisabledSchemeIgnoresNewCopyInputs(t *testing.T) {
 	db.Find(&books)
 	if len(books) != 1 || books[0].Id != "101" || books[0].CollectionId != 1 || books[0].PeerRowId != 0 || books[0].Alias != "" {
 		t.Fatalf("new inputs affected legacy copy: %+v", books)
+	}
+}
+
+func TestListSharedOnlyForAdminsOrTeamMode(t *testing.T) {
+	fixture(t)
+	legacyMode(t)
+	prevTeamMode := global.Config.App.TeamMode
+	t.Cleanup(func() { global.Config.App.TeamMode = prevTeamMode })
+
+	global.Config.App.TeamMode = false
+	if r := call(t, 2, (&my.AddressBookCollection{}).ListShared, "GET", "/list_shared?page=1", ""); r["code"] == float64(0) {
+		t.Fatalf("regular user outside team mode must not list the admin's books: %v", r)
+	}
+	success(t, call(t, 1, (&my.AddressBookCollection{}).ListShared, "GET", "/list_shared?page=1", ""))
+
+	global.Config.App.TeamMode = true
+	r := call(t, 2, (&my.AddressBookCollection{}).ListShared, "GET", "/list_shared?page=1", "")
+	success(t, r)
+	if r["data"].(map[string]interface{})["total"] != float64(2) {
+		t.Fatalf("team member should see the admin's two books: %v", r)
 	}
 }

@@ -413,6 +413,24 @@ func (s *AddressBookService) DeleteRule(t *model.AddressBookCollectionRule) erro
 	return DB.Delete(t).Error
 }
 
+// IsInAdminBooks reports whether the device already has an entry in any of
+// the admin's (user 1) address books. Legacy entries are keyed by device ID,
+// device-address-book entries by peer row. It is a security guard, so a
+// database error counts as "in a book" (fail closed).
+func (s *AddressBookService) IsInAdminBooks(peerRowId uint, peerId string) bool {
+	var n int64
+	q := DB.Model(&model.AddressBook{}).Where("user_id = 1")
+	if peerRowId > 0 {
+		q = q.Where("id = ? OR peer_row_id = ?", peerId, peerRowId)
+	} else {
+		q = q.Where("id = ?", peerId)
+	}
+	if err := q.Count(&n).Error; err != nil {
+		return true
+	}
+	return n > 0
+}
+
 // CheckCollectionOwner 检查Collection的所有者
 func (s *AddressBookService) CheckCollectionOwner(uid uint, cid uint) bool {
 	p := s.CollectionInfoById(cid)

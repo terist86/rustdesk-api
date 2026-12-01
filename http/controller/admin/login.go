@@ -12,6 +12,7 @@ import (
 	adResp "github.com/lejianwen/rustdesk-api/v2/http/response/admin"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
+	"github.com/lejianwen/rustdesk-api/v2/utils"
 )
 
 type Login struct {
@@ -83,6 +84,16 @@ func (ct *Login) Login(c *gin.Context) {
 			return
 		}
 		response.Fail(c, 101, response.TranslateMsg(c, "UserDisabled"))
+		return
+	}
+
+	// Accounts still on the old shared initial password must not log in here
+	// either: the admin token is also accepted by the client API, so allowing
+	// it would bypass the same check in /api/login. An admin has to set a new
+	// password for such accounts.
+	if ok, _, _ := utils.VerifyPassword(u.Password, utils.DefaultInitPassword); ok {
+		global.Logger.Warn(fmt.Sprintf("Login Fail: %s %s %s", "DefaultPwdLoginDisabled", c.RemoteIP(), clientIp))
+		response.Fail(c, 101, response.TranslateMsg(c, "DefaultPwdLoginDisabled"))
 		return
 	}
 

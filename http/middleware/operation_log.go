@@ -19,9 +19,9 @@ var skipOpLogPaths = map[string]bool{
 	"/api/admin/login-options": true,
 	"/api/admin/oidc/auth":     true,
 	// 以下 POST 接口实际是查询操作，不修改数据
-	"/api/admin/peer/simpleData":  true,
-	"/api/admin/user/myOauth":     true,
-	"/api/admin/user/groupUsers":  true,
+	"/api/admin/peer/simpleData": true,
+	"/api/admin/user/myOauth":    true,
+	"/api/admin/user/groupUsers": true,
 }
 
 // OperationLog 操作日志中间件，记录所有 POST 写操作
@@ -62,11 +62,6 @@ func OperationLog() gin.HandlerFunc {
 			}
 		}
 
-		// 截断过长的请求体（如上传图片）
-		if len(bodyStr) > 2000 {
-			bodyStr = bodyStr[:2000] + "...[truncated]"
-		}
-
 		// 执行后续处理
 		c.Next()
 
@@ -86,6 +81,18 @@ func OperationLog() gin.HandlerFunc {
 			if extra, ok := v.(gin.H); ok && len(extra) > 0 {
 				detail = mergeDetail(bodyStr, extra)
 			}
+		}
+		// Never store passwords, secrets or tokens: the log is readable by every admin.
+		detail = redactDetail(detail)
+		if detail == nonJSONBodyOmitted {
+			// Keep at least the kind of body (e.g. a multipart upload) for the audit trail.
+			if ct := c.ContentType(); ct != "" {
+				detail = "[non-JSON body omitted: " + ct + "]"
+			}
+		}
+		// 截断过长的请求体（如上传图片）。Truncate after redacting, so the JSON still parses.
+		if len(detail) > 2000 {
+			detail = detail[:2000] + "...[truncated]"
 		}
 
 		go func() {
@@ -140,12 +147,13 @@ func parsePath(path string) (resource, op string) {
 
 // isReadOnlyCmd 判断 sendCmd 请求体中的 cmd 是否为只读操作
 // 只读命令：
-//   blocklist/blacklist - 查黑名单
-//   u - 查用量
-//   rs - 查中继服务器
-//   ml - 查必须登录状态
-//   h - 查帮助/能力
-//   aur - 查中继状态（带 option 时是写操作，不能跳过）
+//
+//	blocklist/blacklist - 查黑名单
+//	u - 查用量
+//	rs - 查中继服务器
+//	ml - 查必须登录状态
+//	h - 查帮助/能力
+//	aur - 查中继状态（带 option 时是写操作，不能跳过）
 func isReadOnlyCmd(body string) bool {
 	// 始终是读操作的命令
 	for _, cmd := range []string{"blocklist", "blacklist", "u", "rs", "ml", "h"} {
@@ -174,6 +182,69 @@ func mergeDetail(body string, extra gin.H) string {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return body
+	}
+	return string(b)
+}
+
+// sensitiveKeyParts are matched case-insensitively against JSON keys; a match
+// replaces the value with redactedValue. Covers password, old_password,
+// new_password, confirm_password, pwd, client_secret, hash, tokens and keys.
+var sensitiveKeyParts = []string{"password", "passwd", "pwd", "secret", "token", "hash", "key", "credential"}
+
+const redactedValue = "[REDACTED]"
+
+const nonJSONBodyOmitted = "[non-JSON body omitted]"
+
+func isSensitiveKey(k string) bool {
+	k = strings.ToLower(k)
+	for _, part := range sensitiveKeyParts {
+		if strings.Contains(k, part) {
+			return true
+		}
+	}
+	return false
+}
+
+func redactValue(v interface{}) interface{} {
+	switch t := v.(type) {
+	case map[string]interface{}:
+		for k, val := range t {
+			if isSensitiveKey(k) {
+				if val != nil && val != "" {
+					t[k] = redactedValue
+				}
+				continue
+			}
+			t[k] = redactValue(val)
+		}
+		return t
+	case []interface{}:
+		for i := range t {
+			t[i] = redactValue(t[i])
+		}
+		return t
+	default:
+		return v
+	}
+}
+
+// redactDetail masks sensitive fields in a JSON request body. A body that is
+// not JSON (form posts, uploads) cannot be checked field by field, so it is
+// not stored at all.
+func redactDetail(body string) string {
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" {
+		return ""
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.UseNumber()
+	var v interface{}
+	if err := dec.Decode(&v); err != nil || dec.More() {
+		return nonJSONBodyOmitted
+	}
+	b, err := json.Marshal(redactValue(v))
+	if err != nil {
+		return nonJSONBodyOmitted
 	}
 	return string(b)
 }

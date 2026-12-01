@@ -57,10 +57,17 @@ func (ct *AddressBook) legacyCreate(c *gin.Context) {
 		return
 	}
 
+	// The global device alias is pushed to the device and selects its default
+	// strategy, so only change it for devices this user may manage: admins,
+	// team mode (members file devices into the admin's books by design), or the
+	// user's own device. Anyone else only gets the entry in their own book.
 	peer := service.AllService.PeerService.FindById(t.Id)
 	if peer != nil && peer.RowId != 0 {
-		upp := &model.Peer{RowId: peer.RowId, Alias: t.Alias}
-		service.AllService.PeerService.Update(upp)
+		u := service.AllService.UserService.CurUser(c)
+		if global.Config.App.TeamMode || service.AllService.UserService.IsAdmin(u) || (u != nil && peer.UserId == u.Id) {
+			upp := &model.Peer{RowId: peer.RowId, Alias: t.Alias}
+			service.AllService.PeerService.Update(upp)
+		}
 	}
 
 	response.Success(c, nil)
