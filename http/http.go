@@ -2,6 +2,7 @@ package http
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
 	"github.com/lejianwen/rustdesk-api/v2/http/router"
@@ -10,18 +11,33 @@ import (
 	"strings"
 )
 
+// trustedProxies turns gin.trust-proxy into gin's list: empty means loopback
+// and private networks, "none" means no proxy.
+func trustedProxies(v string) []string {
+	v = strings.TrimSpace(v)
+	switch v {
+	case "":
+		v = config.DefaultTrustProxy
+	case config.TrustProxyNone:
+		return nil
+	}
+	var res []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			res = append(res, p)
+		}
+	}
+	return res
+}
+
 func ApiInit() {
 	gin.SetMode(global.Config.Gin.Mode)
 	g := gin.New()
 
-	//[WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
-	//Please check https://pkg.go.dev/github.com/gin-gonic/gin#readme-don-t-trust-all-proxies for details.
-	if global.Config.Gin.TrustProxy != "" {
-		pro := strings.Split(global.Config.Gin.TrustProxy, ",")
-		err := g.SetTrustedProxies(pro)
-		if err != nil {
-			panic(err)
-		}
+	// gin trusts X-Forwarded-For from every peer unless told otherwise, which
+	// lets any client choose its IP for the login limiter and logs.
+	if err := g.SetTrustedProxies(trustedProxies(global.Config.Gin.TrustProxy)); err != nil {
+		panic(err)
 	}
 
 	if global.Config.Gin.Mode == gin.ReleaseMode {

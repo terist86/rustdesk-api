@@ -7,10 +7,20 @@ import (
 )
 
 type Index struct {
+	// AdminBundled: the API serves /_admin itself (resources/admin exists).
+	AdminBundled bool
 }
 
+// Index sends the browser to the bundled admin UI. Without a bundled UI the
+// API cannot know whether anything in front of it serves /_admin, so it
+// answers itself; the rustdesk-api-web container redirects / to /_admin/ on
+// its own.
 func (i *Index) Index(c *gin.Context) {
-	c.Redirect(302, "/_admin/")
+	if i.AdminBundled {
+		c.Redirect(302, "/_admin/")
+		return
+	}
+	c.String(200, "RustDesk API server. The admin UI is not bundled with this server; it runs in the rustdesk-api-web container.")
 }
 
 func (i *Index) ConfigJs(c *gin.Context) {

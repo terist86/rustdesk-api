@@ -1,17 +1,58 @@
+# API and admin UI as two containers. Only the UI container (nginx) is published:
+# it serves /_admin itself and proxies everything else (RustDesk clients, web
+# client, OIDC, uploads) to the API, which is reachable only on the compose network.
+#
+#   docker compose pull && docker compose up -d
+#
+# Images (GHCR): RUSTDESK_API_IMAGE (built by this repo's release workflow) and
+# RUSTDESK_API_WEB_IMAGE (admin UI). For private GHCR packages run
+# "docker login ghcr.io" first. To build both from source instead, use
+# docker-compose-dev.yaml.
+#
+# hbbs (rustdesk-server) with must-login calls /api/query-share-peer, which only
+# answers direct calls from rustdesk.share-query-allow (default: private networks)
+# without proxy headers, so hbbs must reach the API directly, not through the UI:
+#   - hbbs container on the "backend" network: API URL http://api:21114
+#   - hbbs on the host: uncomment the "ports" of the api service and use
+#     http://127.0.0.1:21120
 services:
-  rustdesk-api:
-    image: alonginwind/rustdesk-api
+  api:
+    image: ${RUSTDESK_API_IMAGE:-ghcr.io/terist86/rustdesk-api:latest}
     container_name: rustdesk-api
     environment:
       - TZ=Asia/Shanghai
       - RUSTDESK_API_RUSTDESK_ID_SERVER=192.168.1.66:21116
       - RUSTDESK_API_RUSTDESK_RELAY_SERVER=192.168.1.66:21117
-      - RUSTDESK_API_RUSTDESK_API_SERVER=http://127.0.0.1:21114
+      # Public URL of the UI container (used in OIDC redirects and the web client).
+      - RUSTDESK_API_RUSTDESK_API_SERVER=http://192.168.1.66:21114
       - RUSTDESK_API_RUSTDESK_KEY=123456789
-    ports:
-      - 21114:21114
+      # The UI container's X-Forwarded-For is trusted because it comes from a
+      # private network (default of RUSTDESK_API_GIN_TRUST_PROXY).
+    expose:
+      - "21114"
+    # ports:
+    #   - 127.0.0.1:21120:21114   # only for hbbs running on the host
     volumes:
       - ./data/rustdesk/api:/app/data # database
       # - ./conf:/app/conf # config
-      # - ./resources:/app/resources # 静态资源
+    networks:
+      - backend
     restart: unless-stopped
+
+  ui:
+    image: ${RUSTDESK_API_WEB_IMAGE:-ghcr.io/terist86/rustdesk-api-web:latest}
+    container_name: rustdesk-api-web
+    environment:
+      - API_UPSTREAM=http://api:21114
+      # Set when a TLS reverse proxy sits in front of this container:
+      # - TRUSTED_PROXIES=192.168.1.10
+    ports:
+      - 21114:8080
+    depends_on:
+      - api
+    networks:
+      - backend
+    restart: unless-stopped
+
+networks:
+  backend: {}
