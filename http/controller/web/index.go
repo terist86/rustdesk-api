@@ -11,12 +11,12 @@ type Index struct {
 	AdminBundled bool
 }
 
-// Index sends the browser to the admin UI. Without a bundled UI, /_admin is
-// served by the UI container in front of the API (a trusted proxy), so the
-// redirect is only made when the request came through one; a standalone
-// API-only server answers itself instead of redirecting to a 404.
+// Index sends the browser to the bundled admin UI. Without a bundled UI the
+// API cannot know whether anything in front of it serves /_admin, so it
+// answers itself; the rustdesk-api-web container redirects / to /_admin/ on
+// its own.
 func (i *Index) Index(c *gin.Context) {
-	if i.AdminBundled || c.ClientIP() != c.RemoteIP() {
+	if i.AdminBundled {
 		c.Redirect(302, "/_admin/")
 		return
 	}

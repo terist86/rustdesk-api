@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestIndexRedirectsOnlyWhereTheAdminUIIs(t *testing.T) {
+func TestIndexRedirectsOnlyToABundledAdminUI(t *testing.T) {
 	gin.SetMode(gin.ReleaseMode)
 	for _, tc := range []struct {
 		name     string
@@ -18,7 +18,7 @@ func TestIndexRedirectsOnlyWhereTheAdminUIIs(t *testing.T) {
 		redirect bool
 	}{
 		{"bundled UI", true, "203.0.113.7:1", "", true},
-		{"behind the UI container", false, "172.18.0.4:1", "198.51.100.9", true},
+		{"API-only behind a trusted proxy", false, "172.18.0.4:1", "198.51.100.9", false},
 		{"standalone API-only", false, "203.0.113.7:1", "", false},
 		{"standalone, spoofed XFF from public peer", false, "203.0.113.7:1", "198.51.100.9", false},
 	} {
