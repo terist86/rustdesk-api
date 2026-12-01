@@ -41,8 +41,8 @@ func (p *Peer) SysInfo(c *gin.Context) {
 	// longer rename or move the device.
 	pe := service.AllService.PeerService.FindById(f.Id)
 	applyPreset := global.Config.App.PresetAddressBook && f.PresetAddressBookName != "" &&
-		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == "" &&
-			!service.AllService.AddressBookService.IsInAdminBooks(pe.RowId, f.Id)))
+		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == "")) &&
+		!service.AllService.AddressBookService.IsInAdminBooks(pe.RowId, f.Id)
 	if pe.RowId == 0 {
 		pe = f.ToPeer()
 		pe.UserId = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(pe.Uuid, pe.Id)

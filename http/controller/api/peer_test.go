@@ -124,6 +124,18 @@ func TestSysinfoPresetEnrollsOnlyUnenrolledDevices(t *testing.T) {
 		t.Fatalf("enrolled device 300 changed: alias %q ab_id %d", p.Alias, p.AbId)
 	}
 
+	// A device the admin filed before it ever reported is left alone too.
+	if err := db.Create(&model.AddressBook{Id: "500", UserId: 1, CollectionId: 2}).Error; err != nil {
+		t.Fatal(err)
+	}
+	postSysinfo(t, "500")
+	if entriesIn(db, "500", 1) != 0 || entriesIn(db, "500", 2) != 1 {
+		t.Fatal("pre-filed device 500 was moved by its first client report")
+	}
+	if p := service.AllService.PeerService.FindById("500"); p.RowId == 0 || p.Alias != "" || p.AbId != 0 {
+		t.Fatalf("device 500: row %d alias %q ab_id %d", p.RowId, p.Alias, p.AbId)
+	}
+
 	// A device already in an admin book with an empty alias is left alone too.
 	postSysinfo(t, "400")
 	if entriesIn(db, "400", 1) != 0 || entriesIn(db, "400", 2) != 1 {
