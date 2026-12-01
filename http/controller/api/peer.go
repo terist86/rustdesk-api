@@ -33,14 +33,16 @@ func (p *Peer) SysInfo(c *gin.Context) {
 	}
 	// /api/sysinfo is unauthenticated, so the preset fields are attacker-controlled.
 	// They are honoured only when the admin opts in, and only while the device is
-	// not yet enrolled (no address book and no alias on the server). This also
+	// not yet enrolled (no address book and no alias on the server, and no entry
+	// in any of the admin's books, e.g. one added with an empty alias). This also
 	// enrolls devices that were known before the option was enabled. Once
 	// enrolled, the server is the source of truth: the heartbeat pushes the
 	// alias and address book back to the client, and client reports can no
 	// longer rename or move the device.
 	pe := service.AllService.PeerService.FindById(f.Id)
 	applyPreset := global.Config.App.PresetAddressBook && f.PresetAddressBookName != "" &&
-		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == ""))
+		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == "" &&
+			!service.AllService.AddressBookService.IsInAdminBooks(pe.RowId, f.Id)))
 	if pe.RowId == 0 {
 		pe = f.ToPeer()
 		pe.UserId = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(pe.Uuid, pe.Id)

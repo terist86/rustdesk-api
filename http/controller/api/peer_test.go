@@ -53,6 +53,14 @@ func sysinfoFixture(t *testing.T, presetEnabled bool) *gorm.DB {
 	if err := db.Create(&model.AddressBook{Id: "300", Alias: "Admin name", UserId: 1, CollectionId: 2}).Error; err != nil {
 		t.Fatal(err)
 	}
+	// Added by the admin with an empty alias: peers has ab_id 0 and no alias,
+	// but the device is already in an admin book.
+	if err := db.Create(&model.Peer{RowId: 3, Id: "400", Uuid: "u400"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.AddressBook{Id: "400", UserId: 1, CollectionId: 2}).Error; err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
@@ -114,6 +122,15 @@ func TestSysinfoPresetEnrollsOnlyUnenrolledDevices(t *testing.T) {
 	}
 	if p := service.AllService.PeerService.FindById("300"); p.Alias != "Admin name" || p.AbId != 2 {
 		t.Fatalf("enrolled device 300 changed: alias %q ab_id %d", p.Alias, p.AbId)
+	}
+
+	// A device already in an admin book with an empty alias is left alone too.
+	postSysinfo(t, "400")
+	if entriesIn(db, "400", 1) != 0 || entriesIn(db, "400", 2) != 1 {
+		t.Fatal("device 400 from an admin book was moved by a client report")
+	}
+	if p := service.AllService.PeerService.FindById("400"); p.Alias != "" || p.AbId != 0 {
+		t.Fatalf("device 400 changed: alias %q ab_id %d", p.Alias, p.AbId)
 	}
 
 	// Once enrolled, a repeated report with another alias changes nothing.

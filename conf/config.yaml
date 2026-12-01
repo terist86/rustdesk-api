@@ -2,7 +2,7 @@ lang: "zh-CN"
 app:
   device-address-books: false # Deployment-wide opt-in; false preserves the original scheme.
   # Trust preset-address-book-name/alias sent by clients (e.g. rdgen builds) on the unauthenticated /api/sysinfo.
-  # Applied only to devices not yet enrolled (no address book and no alias on the server), including devices
+  # Applied only to devices not yet enrolled (no address book, no alias and no entry in an admin book), including devices
   # known before this was enabled. After that the server is authoritative and pushes its values to the client.
   # Anyone who can reach the API can enroll an unenrolled device ID into an admin book by name. Default false.
   preset-address-book: false
