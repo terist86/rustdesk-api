@@ -1,5 +1,8 @@
 # Development stack: builds the API from this checkout and the admin UI from a
-# local checkout of rustdesk-api-web next to it (../rustdesk-api-web).
+# local checkout of rustdesk-api-web next to it (../rustdesk-api-web, or set
+# RUSTDESK_API_WEB_CONTEXT, e.g. https://github.com/terist86/rustdesk-api-web.git#master).
+#
+#   docker compose -f docker-compose-dev.yaml up -d --build
 # See docker-compose.yaml for the layout and the hbbs notes.
 services:
   api:
@@ -11,7 +14,8 @@ services:
       - TZ=Asia/Shanghai
       - RUSTDESK_API_RUSTDESK_ID_SERVER=192.168.1.66:21116
       - RUSTDESK_API_RUSTDESK_RELAY_SERVER=192.168.1.66:21117
-      - RUSTDESK_API_RUSTDESK_API_SERVER=http://127.0.0.1:21114
+      # Public URL of the UI container (used in OIDC redirects and the web client).
+      - RUSTDESK_API_RUSTDESK_API_SERVER=http://192.168.1.66:21114
       - RUSTDESK_API_RUSTDESK_KEY=123456789
     expose:
       - "21114"

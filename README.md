@@ -236,13 +236,15 @@
    API 只在 compose 网络内可访问。
 
     ```bash
-    docker compose up -d --build
+    docker compose pull && docker compose up -d
     ```
 
+   - 镜像：`RUSTDESK_API_IMAGE`（默认 `terist86/rustdesk-api:latest`）和 `RUSTDESK_API_WEB_IMAGE`（默认 `terist86/rustdesk-api-web:latest`）。
    - `RUSTDESK_API_RUSTDESK_API_SERVER` 为界面容器的公网地址。
    - 默认信任界面容器的 `X-Forwarded-For`（私有网段，`RUSTDESK_API_GIN_TRUST_PROXY`）。
    - hbbs 必须直连 API（compose 网络内 `http://api:21114`），不能经过界面容器，见 `RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW`。
-   - `docker-compose-dev.yaml` 从 `../rustdesk-api-web` 本地目录构建界面。
+   - `docker-compose-dev.yaml` 从源码构建两者：API 来自本仓库，界面来自 `../rustdesk-api-web`（`docker compose -f docker-compose-dev.yaml up -d --build`）。
+   - 升级提示：`RUSTDESK_API_GIN_TRUST_PROXY` 为空时，现在只信任回环和私有网段的 `X-Forwarded-For`（以前信任所有来源）。如果反向代理从公网地址访问 API，请在此填写其地址，否则所有客户端都会显示为代理的 IP。
 
    release 压缩包和 `.deb` 安装包仍内置后台界面，并在 `/_admin` 提供。
 

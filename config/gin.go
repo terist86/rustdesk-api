@@ -16,4 +16,4 @@ const TrustProxyNone = "none"
 // are honoured only from loopback and private networks (e.g. a reverse proxy
 // or the admin UI container on the same docker network), never from public
 // addresses.
-const DefaultTrustProxy = DefaultShareQueryAllow
+const DefaultTrustProxy = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"

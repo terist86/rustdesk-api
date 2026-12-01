@@ -243,14 +243,20 @@ bound to it (the uuid the RustDesk client sends). The uuid is bound when the dev
    `/_admin` and proxies everything else to the API, which stays on the compose network.
 
     ```bash
-    docker compose up -d --build
+    docker compose pull && docker compose up -d
     ```
 
+   - Images: `RUSTDESK_API_IMAGE` (default `terist86/rustdesk-api:latest`) and `RUSTDESK_API_WEB_IMAGE` (default
+     `terist86/rustdesk-api-web:latest`).
    - `RUSTDESK_API_RUSTDESK_API_SERVER` is the public URL of the UI container.
    - The UI container's `X-Forwarded-For` is trusted by default (private network, `RUSTDESK_API_GIN_TRUST_PROXY`).
    - hbbs must call the API directly (`http://api:21114` on the compose network), not through the UI container,
      see `RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW`.
-   - `docker-compose-dev.yaml` builds the UI from a local checkout in `../rustdesk-api-web`.
+   - `docker-compose-dev.yaml` builds both from source: the API from this checkout, the UI from `../rustdesk-api-web`
+     (`docker compose -f docker-compose-dev.yaml up -d --build`).
+   - Upgrading: with `RUSTDESK_API_GIN_TRUST_PROXY` empty, `X-Forwarded-For` is now honoured only from loopback and
+     private networks (previously from anyone). If your reverse proxy reaches the API from a public address, set
+     its address there, otherwise all clients appear with the proxy's IP.
 
    Release archives and the `.deb` package still bundle the admin UI and serve it at `/_admin`.
 

@@ -2,7 +2,11 @@
 # it serves /_admin itself and proxies everything else (RustDesk clients, web
 # client, OIDC, uploads) to the API, which is reachable only on the compose network.
 #
-#   docker compose up -d --build
+#   docker compose pull && docker compose up -d
+#
+# Images: RUSTDESK_API_IMAGE (built by this repo's release workflow) and
+# RUSTDESK_API_WEB_IMAGE (admin UI). To build both from source instead, use
+# docker-compose-dev.yaml.
 #
 # hbbs (rustdesk-server) with must-login calls /api/query-share-peer, which only
 # answers direct calls from rustdesk.share-query-allow (default: private networks)
@@ -12,9 +16,7 @@
 #     http://127.0.0.1:21120
 services:
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
+    image: ${RUSTDESK_API_IMAGE:-terist86/rustdesk-api:latest}
     container_name: rustdesk-api
     environment:
       - TZ=Asia/Shanghai
@@ -37,10 +39,7 @@ services:
     restart: unless-stopped
 
   ui:
-    build:
-      # Admin UI repository; set RUSTDESK_API_WEB_CONTEXT=../rustdesk-api-web to
-      # build a local checkout.
-      context: ${RUSTDESK_API_WEB_CONTEXT:-https://github.com/terist86/rustdesk-api-web.git#master}
+    image: ${RUSTDESK_API_WEB_IMAGE:-terist86/rustdesk-api-web:latest}
     container_name: rustdesk-api-web
     environment:
       - API_UPSTREAM=http://api:21114
