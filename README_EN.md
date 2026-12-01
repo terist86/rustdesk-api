@@ -212,8 +212,10 @@ bound to it (the uuid the RustDesk client sends). The uuid is bound when the dev
   heartbeat answer. To recover it, log in on that device in the RustDesk client as its owner or as an admin: the
   server binds the new uuid (an admin login keeps the device's owner), and the client retries within about 2 minutes.
   Deleting the device in the admin UI also works; it then registers again.
-- A device created in the admin UI without a uuid receives no sysinfo updates and no strategy until the owner or an
-  admin logs in on it in the RustDesk client, or an admin fills in its uuid. Until then it looks offline.
+- A device created in the admin UI without a uuid receives no sysinfo updates and no strategy until an admin (or the
+  user the device is assigned to, if any) logs in on it in the RustDesk client, or an admin fills in its uuid. Until
+  then it looks offline. A regular user cannot bind a device that has no owner.
+- An admin login on another user's device never moves the device to the admin.
 
 ### Installation Steps
 

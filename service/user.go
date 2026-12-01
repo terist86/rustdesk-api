@@ -111,9 +111,10 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		// Only RustDesk clients report the device's own ID and uuid.
 		if llog.Client != model.LoginLogClientWeb && llog.Client != model.LoginLogClientWebAdmin && llog.DeviceId != "" {
 			prev := AllService.PeerService.FindById(llog.DeviceId)
-			// An admin recovering someone else's device must not take it over.
-			keepOwner = AllService.PeerService.RebindUuidOnLogin(llog.DeviceId, llog.Uuid, u) &&
-				prev.UserId != 0 && prev.UserId != u.Id
+			AllService.PeerService.RebindUuidOnLogin(llog.DeviceId, llog.Uuid, u)
+			// An admin logging in on someone else's device (e.g. to recover its
+			// uuid) must not take it over.
+			keepOwner = us.IsAdmin(u) && prev.UserId != 0 && prev.UserId != u.Id
 		}
 		if !keepOwner {
 			AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)

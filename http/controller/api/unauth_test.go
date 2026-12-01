@@ -247,4 +247,9 @@ func TestClientLoginRebindsUuidAndKeepsOwner(t *testing.T) {
 	if p := ps.FindById("200"); p.Uuid != "new-200" || p.UserId != 5 {
 		t.Fatalf("admin recovery: uuid %q owner %d", p.Uuid, p.UserId)
 	}
+	// An admin login with the device's current uuid does not take it over either.
+	us.Login(admin, &model.LoginLog{UserId: 1, Client: "client", DeviceId: "200", Uuid: "new-200"})
+	if p := ps.FindById("200"); p.UserId != 5 {
+		t.Fatalf("admin login took device 200 over: owner %d", p.UserId)
+	}
 }
