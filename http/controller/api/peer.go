@@ -32,13 +32,16 @@ func (p *Peer) SysInfo(c *gin.Context) {
 		return
 	}
 	// /api/sysinfo is unauthenticated, so the preset fields are attacker-controlled.
-	// They are honoured only when the admin opts in, and only when the device is
-	// first seen. After that the server is the source of truth: the heartbeat
-	// pushes the alias and address book back to the client.
-	applyPreset := false
+	// They are honoured only when the admin opts in, and only while the device is
+	// not yet enrolled (no address book and no alias on the server). This also
+	// enrolls devices that were known before the option was enabled. Once
+	// enrolled, the server is the source of truth: the heartbeat pushes the
+	// alias and address book back to the client, and client reports can no
+	// longer rename or move the device.
 	pe := service.AllService.PeerService.FindById(f.Id)
+	applyPreset := global.Config.App.PresetAddressBook && f.PresetAddressBookName != "" &&
+		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == ""))
 	if pe.RowId == 0 {
-		applyPreset = global.Config.App.PresetAddressBook
 		pe = f.ToPeer()
 		pe.UserId = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(pe.Uuid, pe.Id)
 		if applyPreset {
@@ -53,7 +56,10 @@ func (p *Peer) SysInfo(c *gin.Context) {
 		fpe := f.ToPeer()
 		fpe.RowId = pe.RowId
 		fpe.UserId = pe.UserId
-		// Alias stays empty so Updates leaves the stored alias untouched.
+		// Without a preset the alias stays empty, so Updates leaves the stored alias untouched.
+		if applyPreset {
+			fpe.Alias = f.PresetAddressBookAlias
+		}
 		err = service.AllService.PeerService.Update(fpe)
 		if err != nil {
 			response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
