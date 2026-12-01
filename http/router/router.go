@@ -9,7 +9,12 @@ import (
 )
 
 func WebInit(g *gin.Engine) {
-	i := &web.Index{}
+	// The admin UI normally runs in its own container (rustdesk-api-web) that
+	// serves /_admin itself. Serve it here only when a bundled build exists
+	// (release archives, .deb, all-in-one images).
+	st, err := os.Stat(global.Config.Gin.ResourcesPath + "/admin")
+	adminBundled := err == nil && st.IsDir()
+	i := &web.Index{AdminBundled: adminBundled}
 	g.GET("/", i.Index)
 
 	if global.Config.App.WebClient == 1 {
@@ -19,10 +24,7 @@ func WebInit(g *gin.Engine) {
 	if global.Config.App.WebClient == 1 {
 		g.StaticFS("/webclient", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
 	}
-	// The admin UI normally runs in its own container (rustdesk-api-web) that
-	// serves /_admin itself. Serve it here only when a bundled build exists
-	// (release archives, .deb, all-in-one images).
-	if st, err := os.Stat(global.Config.Gin.ResourcesPath + "/admin"); err == nil && st.IsDir() {
+	if adminBundled {
 		g.StaticFS("/_admin", http.Dir(global.Config.Gin.ResourcesPath+"/admin"))
 	}
 }
