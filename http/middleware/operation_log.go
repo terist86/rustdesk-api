@@ -84,6 +84,12 @@ func OperationLog() gin.HandlerFunc {
 		}
 		// Never store passwords, secrets or tokens: the log is readable by every admin.
 		detail = redactDetail(detail)
+		if detail == nonJSONBodyOmitted {
+			// Keep at least the kind of body (e.g. a multipart upload) for the audit trail.
+			if ct := c.ContentType(); ct != "" {
+				detail = "[non-JSON body omitted: " + ct + "]"
+			}
+		}
 		// 截断过长的请求体（如上传图片）。Truncate after redacting, so the JSON still parses.
 		if len(detail) > 2000 {
 			detail = detail[:2000] + "...[truncated]"
@@ -187,6 +193,8 @@ var sensitiveKeyParts = []string{"password", "passwd", "pwd", "secret", "token",
 
 const redactedValue = "[REDACTED]"
 
+const nonJSONBodyOmitted = "[non-JSON body omitted]"
+
 func isSensitiveKey(k string) bool {
 	k = strings.ToLower(k)
 	for _, part := range sensitiveKeyParts {
@@ -232,11 +240,11 @@ func redactDetail(body string) string {
 	dec.UseNumber()
 	var v interface{}
 	if err := dec.Decode(&v); err != nil || dec.More() {
-		return "[non-JSON body omitted]"
+		return nonJSONBodyOmitted
 	}
 	b, err := json.Marshal(redactValue(v))
 	if err != nil {
-		return "[non-JSON body omitted]"
+		return nonJSONBodyOmitted
 	}
 	return string(b)
 }

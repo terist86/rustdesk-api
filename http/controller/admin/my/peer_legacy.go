@@ -18,6 +18,10 @@ func (ct *Peer) legacyList(c *gin.Context) {
 		return
 	}
 	u := service.AllService.UserService.CurUser(c)
+	if u == nil || u.Id == 0 {
+		response.Fail(c, 101, response.TranslateMsg(c, "NoAccess"))
+		return
+	}
 	// The pool of unclaimed devices (ID, hostname, user, IP) is only for admins
 	// and, in team mode, for members who file devices into the shared books.
 	// Other users see only their own devices, as upstream did.

@@ -34,6 +34,8 @@ func TestDisabledSchemeRestoresLegacyInventory(t *testing.T) {
 func TestLegacyInventoryHidesUnclaimedDevicesFromRegularUsers(t *testing.T) {
 	fixture(t)
 	legacyMode(t)
+	prevTeamMode := global.Config.App.TeamMode
+	t.Cleanup(func() { global.Config.App.TeamMode = prevTeamMode })
 	global.Config.App.TeamMode = false
 	r := call(t, 2, (&my.Peer{}).List, "GET", "/list?page=1", "")
 	success(t, r)

@@ -64,7 +64,7 @@ func (ct *AddressBook) legacyCreate(c *gin.Context) {
 	peer := service.AllService.PeerService.FindById(t.Id)
 	if peer != nil && peer.RowId != 0 {
 		u := service.AllService.UserService.CurUser(c)
-		if global.Config.App.TeamMode || service.AllService.UserService.IsAdmin(u) || peer.UserId == u.Id {
+		if global.Config.App.TeamMode || service.AllService.UserService.IsAdmin(u) || (u != nil && peer.UserId == u.Id) {
 			upp := &model.Peer{RowId: peer.RowId, Alias: t.Alias}
 			service.AllService.PeerService.Update(upp)
 		}
