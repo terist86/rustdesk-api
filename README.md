@@ -171,7 +171,7 @@
 | RUSTDESK_API_ADMIN_HELLO                               | 后台欢迎语，可以使用`html`                                                               |                              |
 | RUSTDESK_API_ADMIN_HELLO_FILE                          | 后台欢迎语文件，如果内容多，使用文件更方便。<br>会覆盖`RUSTDESK_API_ADMIN_HELLO`                        | `./conf/admin/hello.html`    |
 | -----GIN配置-----                                        | ----------                                                                     | ----------                   |
-| RUSTDESK_API_GIN_TRUST_PROXY                           | 信任的代理IP列表，以`,`分割，默认信任所有                                                        | 192.168.1.2,192.168.1.3      |
+| RUSTDESK_API_GIN_TRUST_PROXY                           | 信任的代理IP/CIDR列表，以`,`分割，其 X-Forwarded-For 作为客户端IP；为空时信任回环和私有网段，`none` 表示不信任任何代理 | 回环 + 私有网段                 |
 | -----GORM配置-----                                       | ----------                                                                     | ---------------------------  |
 | RUSTDESK_API_GORM_TYPE                                 | 数据库类型sqlite或者mysql，默认sqlite                                                    | sqlite                       |
 | RUSTDESK_API_GORM_MAX_IDLE_CONNS                       | 数据库最大空闲连接数                                                                     | 10                           |
@@ -229,7 +229,22 @@
     lejianwen/rustdesk-api
     ```
 
-2. 使用`docker compose`，参考[WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
+   Docker 镜像只包含 API；后台管理界面运行在独立容器中（见 2）。没有它时 API 仍可服务 RustDesk 客户端，但 `/_admin` 不可用。
+
+2. 使用 `docker compose`（`docker-compose.yaml`）分别运行 API 和后台界面：界面容器
+   （[rustdesk-api-web](https://github.com/terist86/rustdesk-api-web)，nginx）是唯一对外端口，提供 `/_admin` 并把其余请求代理到 API，
+   API 只在 compose 网络内可访问。
+
+    ```bash
+    docker compose up -d --build
+    ```
+
+   - `RUSTDESK_API_RUSTDESK_API_SERVER` 为界面容器的公网地址。
+   - 默认信任界面容器的 `X-Forwarded-For`（私有网段，`RUSTDESK_API_GIN_TRUST_PROXY`）。
+   - hbbs 必须直连 API（compose 网络内 `http://api:21114`），不能经过界面容器，见 `RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW`。
+   - `docker-compose-dev.yaml` 从 `../rustdesk-api-web` 本地目录构建界面。
+
+   release 压缩包和 `.deb` 安装包仍内置后台界面，并在 `/_admin` 提供。
 
 #### 下载release直接运行
 

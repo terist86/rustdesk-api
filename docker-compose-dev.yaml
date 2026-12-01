@@ -1,13 +1,11 @@
+# Development stack: builds the API from this checkout and the admin UI from a
+# local checkout of rustdesk-api-web next to it (../rustdesk-api-web).
+# See docker-compose.yaml for the layout and the hbbs notes.
 services:
-  rustdesk-api:
-    build: 
+  api:
+    build:
       context: .
       dockerfile: Dockerfile.dev
-      args:
-        COUNTRY: CN
-        FRONTEND_GIT_REPO: https://github.com/terist86/rustdesk-api-web.git
-        FRONTEND_GIT_BRANCH: master
-    # image: lejianwen/rustdesk-api
     container_name: rustdesk-api
     environment:
       - TZ=Asia/Shanghai
@@ -15,10 +13,28 @@ services:
       - RUSTDESK_API_RUSTDESK_RELAY_SERVER=192.168.1.66:21117
       - RUSTDESK_API_RUSTDESK_API_SERVER=http://127.0.0.1:21114
       - RUSTDESK_API_RUSTDESK_KEY=123456789
-    ports:
-      - 21114:21114
+    expose:
+      - "21114"
     volumes:
       - ./data/rustdesk/api:/app/data #将数据库挂载出来方便备份
       - ./conf:/app/conf # config
-      # - ./resources:/app/resources # 静态资源
+    networks:
+      - backend
     restart: unless-stopped
+
+  ui:
+    build:
+      context: ${RUSTDESK_API_WEB_CONTEXT:-../rustdesk-api-web}
+    container_name: rustdesk-api-web
+    environment:
+      - API_UPSTREAM=http://api:21114
+    ports:
+      - 21114:8080
+    depends_on:
+      - api
+    networks:
+      - backend
+    restart: unless-stopped
+
+networks:
+  backend: {}

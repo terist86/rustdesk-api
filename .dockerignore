@@ -10,6 +10,9 @@ docker-dev.sh
 # Ignore the data directory
 data/
 
+# A local admin UI build must not end up in the API image
+resources/admin/
+
 # Ignore version control system directories
 .git/
 

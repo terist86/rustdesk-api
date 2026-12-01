@@ -28,6 +28,9 @@ gin:
   api-addr: "0.0.0.0:21114"
   mode: "release" #release,debug,test
   resources-path: 'resources'  #对外静态文件目录
+  # Proxies whose X-Forwarded-For / X-Real-IP is trusted for the client IP (login limiter, logs), comma
+  # separated IPs or CIDRs. Empty: loopback and private networks (reverse proxy or the admin UI container on
+  # the same network). "none": trust no proxy, always use the TCP peer.
   trust-proxy: ""
 gorm:
   type: "sqlite"

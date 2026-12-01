@@ -175,7 +175,7 @@ The table below does not list all configurations. Please refer to the configurat
 | RUSTDESK_API_ADMIN_HELLO                               | Admin welcome message, you can use `html`                                                                                                           |                               |
 | RUSTDESK_API_ADMIN_HELLO_FILE                          | Admin welcome message file,<br>will override `RUSTDESK_API_ADMIN_HELLO`                                                                             | `./conf/admin/hello.html`     |
 | ----- GIN Configuration -----                          | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_GIN_TRUST_PROXY                           | Trusted proxy IPs, separated by commas.                                                                                                             | 192.168.1.2,192.168.1.3       |
+| RUSTDESK_API_GIN_TRUST_PROXY                           | Trusted proxy IPs/CIDRs, separated by commas; their X-Forwarded-For sets the client IP. Empty: loopback and private networks. `none`: no proxy is trusted. | loopback + private networks   |
 | ----- GORM Configuration -----                         | ---------------------------------------                                                                                                             | ----------------------------- |
 | RUSTDESK_API_GORM_TYPE                                 | Database type (`sqlite` or `mysql`). Default is `sqlite`.                                                                                           | sqlite                        |
 | RUSTDESK_API_GORM_MAX_IDLE_CONNS                       | Maximum idle connections                                                                                                                            | 10                            |
@@ -235,7 +235,24 @@ bound to it (the uuid the RustDesk client sends). The uuid is bound when the dev
     lejianwen/rustdesk-api
     ```
 
-2. Using `docker-compose`,look [WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
+   The Docker image contains only the API; the admin UI runs in its own container (see 2). Without it the API
+   still serves RustDesk clients, but `/_admin` is not available.
+
+2. API and admin UI as separate containers with `docker compose` (`docker-compose.yaml`): the UI container
+   ([rustdesk-api-web](https://github.com/terist86/rustdesk-api-web), nginx) is the only published port; it serves
+   `/_admin` and proxies everything else to the API, which stays on the compose network.
+
+    ```bash
+    docker compose up -d --build
+    ```
+
+   - `RUSTDESK_API_RUSTDESK_API_SERVER` is the public URL of the UI container.
+   - The UI container's `X-Forwarded-For` is trusted by default (private network, `RUSTDESK_API_GIN_TRUST_PROXY`).
+   - hbbs must call the API directly (`http://api:21114` on the compose network), not through the UI container,
+     see `RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW`.
+   - `docker-compose-dev.yaml` builds the UI from a local checkout in `../rustdesk-api-web`.
+
+   Release archives and the `.deb` package still bundle the admin UI and serve it at `/_admin`.
 
 #### Running from Release
 
