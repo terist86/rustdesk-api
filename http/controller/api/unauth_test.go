@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/sirupsen/logrus"
@@ -210,5 +211,40 @@ func TestLoginRebindsUuidForOwnerOrAdmin(t *testing.T) {
 	}
 	if !ps.RebindUuidOnLogin("200", "new-200", admin) || ps.FindById("200").Uuid != "new-200" {
 		t.Fatal("admin could not rebind device 200")
+	}
+}
+
+func TestClientLoginRebindsUuidAndKeepsOwner(t *testing.T) {
+	withLogger(t)
+	db := sysinfoFixture(t, false)
+	if err := db.AutoMigrate(&model.UserToken{}); err != nil {
+		t.Fatal(err)
+	}
+	prevLogger, prevJwt, prevConfig := service.Logger, service.Jwt, service.Config
+	service.Logger, service.Jwt, service.Config = logrus.New(), &jwt.Jwt{}, &config.Config{}
+	t.Cleanup(func() { service.Logger, service.Jwt, service.Config = prevLogger, prevJwt, prevConfig })
+	if err := db.Model(&model.Peer{}).Where("id IN ?", []string{"200", "300"}).Update("user_id", 5).Error; err != nil {
+		t.Fatal(err)
+	}
+	us := service.AllService.UserService
+	ps := service.AllService.PeerService
+	yes, no := true, false
+	owner := &model.User{IdModel: model.IdModel{Id: 5}, IsAdmin: &no}
+	admin := &model.User{IdModel: model.IdModel{Id: 1}, IsAdmin: &yes}
+
+	// A web login carries the browser's uuid, not the device's: no rebind.
+	us.Login(owner, &model.LoginLog{UserId: 5, Client: model.LoginLogClientWeb, DeviceId: "300", Uuid: "browser"})
+	if got := ps.FindById("300").Uuid; got != "u300" {
+		t.Fatalf("web login rebound device 300 to %q", got)
+	}
+	// The owner logs in on new hardware with the RustDesk client.
+	us.Login(owner, &model.LoginLog{UserId: 5, Client: "client", DeviceId: "300", Uuid: "new-300"})
+	if p := ps.FindById("300"); p.Uuid != "new-300" || p.UserId != 5 {
+		t.Fatalf("owner login: uuid %q owner %d", p.Uuid, p.UserId)
+	}
+	// An admin recovers the user's device: rebound, still the user's.
+	us.Login(admin, &model.LoginLog{UserId: 1, Client: "client", DeviceId: "200", Uuid: "new-200"})
+	if p := ps.FindById("200"); p.Uuid != "new-200" || p.UserId != 5 {
+		t.Fatalf("admin recovery: uuid %q owner %d", p.Uuid, p.UserId)
 	}
 }

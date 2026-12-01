@@ -107,11 +107,17 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 	llog.UserTokenId = ut.UserId
 	DB.Create(llog)
 	if llog.Uuid != "" {
+		keepOwner := false
 		// Only RustDesk clients report the device's own ID and uuid.
-		if llog.Client != model.LoginLogClientWeb && llog.Client != model.LoginLogClientWebAdmin {
-			AllService.PeerService.RebindUuidOnLogin(llog.DeviceId, llog.Uuid, u)
+		if llog.Client != model.LoginLogClientWeb && llog.Client != model.LoginLogClientWebAdmin && llog.DeviceId != "" {
+			prev := AllService.PeerService.FindById(llog.DeviceId)
+			// An admin recovering someone else's device must not take it over.
+			keepOwner = AllService.PeerService.RebindUuidOnLogin(llog.DeviceId, llog.Uuid, u) &&
+				prev.UserId != 0 && prev.UserId != u.Id
 		}
-		AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)
+		if !keepOwner {
+			AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)
+		}
 	}
 	return ut
 }

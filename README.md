@@ -199,6 +199,16 @@
 | RUSTDESK_API_JWT_KEY                                   | 自定义JWT KEY,为空则不启用JWT<br/>如果没使用`lejianwen/rustdesk-server`中的`MUST_LOGIN`，建议设置为空 |                              |
 | RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT有效时间                                                                        | `168h`                       |
 
+### 设备身份 (uuid)
+
+`/api/sysinfo` 和 `/api/heartbeat` 无需登录，因此已知设备 ID 只接受与其绑定的机器（RustDesk 客户端上报的 uuid）的上报。
+设备首次上报创建记录时绑定 uuid。
+
+- 上报不同 uuid 的设备（更换硬件、重装、重新生成密钥）会收到 `UUID_MISMATCH`，心跳无响应。恢复方法：在该设备的
+  RustDesk 客户端中以设备所有者或管理员身份登录，服务器会绑定新的 uuid（管理员登录不改变设备所有者），客户端约 2 分钟内重试。
+  也可以在后台删除该设备，之后它会重新注册。
+- 在后台创建但未填写 uuid 的设备，在所有者或管理员于 RustDesk 客户端中登录、或管理员填写 uuid 之前，不会接收 sysinfo 更新和策略，看起来处于离线状态。
+
 
 ### 运行
 

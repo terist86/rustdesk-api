@@ -203,6 +203,18 @@ The table below does not list all configurations. Please refer to the configurat
 | RUSTDESK_API_JWT_KEY                                   | Custom JWT KEY, if empty JWT is not enabled.<br/>If `MUST_LOGIN` from `lejianwen/rustdesk-server` is not used, it is recommended to leave it empty. |                               |
 | RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT expire duration                                                                                                                                 | `168h`                        |
 
+### Device identity (uuid)
+
+`/api/sysinfo` and `/api/heartbeat` are unauthenticated, so a known device ID only accepts reports from the machine
+bound to it (the uuid the RustDesk client sends). The uuid is bound when the device's first report creates it.
+
+- A device that reports a different uuid (new hardware, reinstall, regenerated key) gets `UUID_MISMATCH` and no
+  heartbeat answer. To recover it, log in on that device in the RustDesk client as its owner or as an admin: the
+  server binds the new uuid (an admin login keeps the device's owner), and the client retries within about 2 minutes.
+  Deleting the device in the admin UI also works; it then registers again.
+- A device created in the admin UI without a uuid receives no sysinfo updates and no strategy until the owner or an
+  admin logs in on it in the RustDesk client, or an admin fills in its uuid. Until then it looks offline.
+
 ### Installation Steps
 
 #### Running via Docker
