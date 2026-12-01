@@ -191,12 +191,24 @@
 | RUSTDESK_API_RUSTDESK_KEY_FILE                         | Rustdesk存放key的文件                                                               | `./conf/data/id_ed25519.pub` |
 | RUSTDESK_API_RUSTDESK_WEBCLIENT<br/>_MAGIC_QUERYONLINE | Web client v2 中是否启用新的在线状态查询方法; `1`:启用,`0`:不启用,默认不启用                            | `0`                          |
 | RUSTDESK_API_RUSTDESK_WS_HOST                          | 自定义Websocket Host                                                              | `wss://192.168.1.123:1234`   |
+| RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW                | 允许调用 `/api/query-share-peer` 的网段(CIDR,逗号分隔)，hbbs 在强制登录时用于网页客户端分享；按直连 TCP 地址判断，经反向代理的请求一律拒绝，hbbs 需直连 API | 回环 + 私有网段                 |
 | ----PROXY配置-----                                       | ----------                                                                     | ----------                   |
 | RUSTDESK_API_PROXY_ENABLE                              | 是否启用代理:`false`, `true`                                                         | `false`                      |
 | RUSTDESK_API_PROXY_HOST                                | 代理地址                                                                           | `http://127.0.0.1:1080`      |
 | ----JWT配置----                                          | --------                                                                       | --------                     |
 | RUSTDESK_API_JWT_KEY                                   | 自定义JWT KEY,为空则不启用JWT<br/>如果没使用`lejianwen/rustdesk-server`中的`MUST_LOGIN`，建议设置为空 |                              |
 | RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT有效时间                                                                        | `168h`                       |
+
+### 设备身份 (uuid)
+
+`/api/sysinfo` 和 `/api/heartbeat` 无需登录，因此已知设备 ID 只接受与其绑定的机器（RustDesk 客户端上报的 uuid）的上报。
+设备首次上报创建记录时绑定 uuid。
+
+- 上报不同 uuid 的设备（更换硬件、重装、重新生成密钥）会收到 `UUID_MISMATCH`，心跳无响应。恢复方法：在该设备的
+  RustDesk 客户端中以设备所有者或管理员身份登录，服务器会绑定新的 uuid（管理员登录不改变设备所有者），客户端约 2 分钟内重试。
+  也可以在后台删除该设备，之后它会重新注册。
+- 在后台创建但未填写 uuid 的设备，在管理员（或该设备已分配的用户）于 RustDesk 客户端中登录、或管理员填写 uuid 之前，不会接收 sysinfo 更新和策略，看起来处于离线状态。普通用户无法绑定没有所有者的设备。
+- 管理员在其他用户的设备上登录，不会把该设备转到管理员名下。
 
 
 ### 运行

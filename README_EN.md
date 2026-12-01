@@ -195,12 +195,27 @@ The table below does not list all configurations. Please refer to the configurat
 | RUSTDESK_API_RUSTDESK_KEY_FILE                         | Rustdesk key file                                                                                                                                   | `./conf/data/id_ed25519.pub`  |
 | RUSTDESK_API_RUSTDESK<br/>_WEBCLIENT_MAGIC_QUERYONLINE | New online query method is enabled in the web client v2; '1': Enabled, '0': Disabled, not enabled by default                                        | `0`                           |
 | RUSTDESK_API_RUSTDESK_WS_HOST                          | Custom Websocket Host                                                                                                                               | `wss://192.168.1.123:1234`    |
+| RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW                | Networks (CIDR, comma separated) allowed to call `/api/query-share-peer` (used by hbbs for web-client shares under must-login). Checked against the direct TCP peer; proxied requests are refused, so hbbs must call the API directly. | loopback + private networks   |
 | ---- PROXY -----                                       | ---------------                                                                                                                                     | ----------                    |
 | RUSTDESK_API_PROXY_ENABLE                              | proxy_enable :`false`, `true`                                                                                                                       | `false`                       |
 | RUSTDESK_API_PROXY_HOST                                | proxy_host                                                                                                                                          | `http://127.0.0.1:1080`       |
 | ----JWT----                                            | --------                                                                                                                                            | --------                      |
 | RUSTDESK_API_JWT_KEY                                   | Custom JWT KEY, if empty JWT is not enabled.<br/>If `MUST_LOGIN` from `lejianwen/rustdesk-server` is not used, it is recommended to leave it empty. |                               |
 | RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT expire duration                                                                                                                                 | `168h`                        |
+
+### Device identity (uuid)
+
+`/api/sysinfo` and `/api/heartbeat` are unauthenticated, so a known device ID only accepts reports from the machine
+bound to it (the uuid the RustDesk client sends). The uuid is bound when the device's first report creates it.
+
+- A device that reports a different uuid (new hardware, reinstall, regenerated key) gets `UUID_MISMATCH` and no
+  heartbeat answer. To recover it, log in on that device in the RustDesk client as its owner or as an admin: the
+  server binds the new uuid (an admin login keeps the device's owner), and the client retries within about 2 minutes.
+  Deleting the device in the admin UI also works; it then registers again.
+- A device created in the admin UI without a uuid receives no sysinfo updates and no strategy until an admin (or the
+  user the device is assigned to, if any) logs in on it in the RustDesk client, or an admin fills in its uuid. Until
+  then it looks offline. A regular user cannot bind a device that has no owner.
+- An admin login on another user's device never moves the device to the admin.
 
 ### Installation Steps
 

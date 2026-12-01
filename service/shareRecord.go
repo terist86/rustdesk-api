@@ -34,8 +34,14 @@ func (srs *ShareRecordService) Create(u *model.ShareRecord) error {
 	res := DB.Create(u).Error
 	return res
 }
+
+// Delete also closes the share's web-client slots.
 func (srs *ShareRecordService) Delete(u *model.ShareRecord) error {
-	return DB.Delete(u).Error
+	if err := DB.Delete(u).Error; err != nil {
+		return err
+	}
+	AllService.AddressBookService.RemoveShareGrants(u.Id)
+	return nil
 }
 
 // Update 更新
@@ -43,6 +49,11 @@ func (srs *ShareRecordService) Update(u *model.ShareRecord) error {
 	return DB.Model(u).Updates(u).Error
 }
 
+// BatchDelete also closes the shares' web-client slots.
 func (srs *ShareRecordService) BatchDelete(ids []uint) error {
-	return DB.Where("id in (?)", ids).Delete(&model.ShareRecord{}).Error
+	if err := DB.Where("id in (?)", ids).Delete(&model.ShareRecord{}).Error; err != nil {
+		return err
+	}
+	AllService.AddressBookService.RemoveShareGrants(ids...)
+	return nil
 }

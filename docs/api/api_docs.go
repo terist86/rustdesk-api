@@ -1224,7 +1224,7 @@ const docTemplateapi = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "SYSINFO_UPDATED,ID_NOT_FOUND",
+                        "description": "SYSINFO_UPDATED,ID_NOT_FOUND,UUID_MISMATCH",
                         "schema": {
                             "type": "string"
                         }

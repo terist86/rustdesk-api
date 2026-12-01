@@ -6,6 +6,8 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/service"
+	"net"
+	"strings"
 	"time"
 )
 
@@ -69,7 +71,7 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 		ca := time.Time(sr.CreatedAt)
 		if ca.Add(time.Second * time.Duration(sr.Expire)).Before(time.Now()) {
 			//过期删除记录
-			service.AllService.AddressBookService.DeleteAllShareByWebClientId(sr.PeerId)
+			service.AllService.AddressBookService.RemoveShareGrants(sr.Id)
 			response.Fail(c, 101, "share expired")
 			return
 		}
@@ -104,6 +106,13 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 // @Failure 404 {object} response.Response
 // @Router /query-share-peer [get]
 func (i *WebClient) QuerySharePeer(c *gin.Context) {
+	// hbbs calls this without credentials, and a call uses up the share slot.
+	// Only accept direct calls from the configured networks.
+	if !shareQueryAllowed(c) {
+		global.Logger.Warn("query-share-peer refused from ", c.Request.RemoteAddr)
+		response.Fail(c, 403, "forbidden")
+		return
+	}
 	peerId := c.Query("peer_id")
 	if peerId == "" {
 		response.Fail(c, 400, "peer_id is required")
@@ -143,4 +152,38 @@ func (i *WebClient) ServerConfigV2(c *gin.Context) {
 			"key":       global.Config.Rustdesk.Key,
 		},
 	)
+}
+
+var proxyHeaders = []string{
+	"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP",
+	"X-Client-IP", "True-Client-IP", "CF-Connecting-IP", "Fastly-Client-IP", "X-Cluster-Client-IP",
+}
+
+// shareQueryAllowed reports whether the request comes straight from an allowed
+// network. It uses the TCP peer (c.RemoteIP), never forwarding headers, and
+// refuses anything that passed through a reverse proxy: behind a proxy every
+// request would come from the proxy's (private) address.
+func shareQueryAllowed(c *gin.Context) bool {
+	// Presence, not value: an empty header still means a proxy. Headers that
+	// no listed proxy sets are not detected, the TCP peer check still applies.
+	for _, h := range proxyHeaders {
+		if len(c.Request.Header.Values(h)) > 0 {
+			return false
+		}
+	}
+	ip := net.ParseIP(c.RemoteIP())
+	if ip == nil {
+		return false
+	}
+	for _, cidr := range strings.Split(global.Config.Rustdesk.ShareQueryAllow, ",") {
+		cidr = strings.TrimSpace(cidr)
+		if cidr == "" {
+			continue
+		}
+		_, n, err := net.ParseCIDR(cidr)
+		if err == nil && n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }

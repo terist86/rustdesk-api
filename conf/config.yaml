@@ -58,6 +58,11 @@ rustdesk:
   personal: 1
   webclient-magic-queryonline: 0
   ws-host: ""  #eg: wss://192.168.1.3:4443
+  # Networks (CIDR, comma separated) allowed to call /api/query-share-peer, used by hbbs for web-client
+  # shares when must-login is on. Matched against the direct TCP peer; requests that came through a
+  # reverse proxy (X-Forwarded-For / X-Real-IP / Forwarded present) are always refused, so hbbs must call
+  # the API directly, not through a public proxy. Default: loopback and private networks.
+  share-query-allow: "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 logger:
   path: "./runtime/log.txt"
   level: "info" #trace,debug,info,warn,error,fatal

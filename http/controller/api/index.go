@@ -54,6 +54,13 @@ func (i *Index) Heartbeat(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
+	// Heartbeat is unauthenticated: only the device bound to this ID (same uuid
+	// as in its sysinfo) gets its strategy and updates its status. A device
+	// without a bound uuid gets nothing until it is bound (see SysInfo).
+	if peer.Uuid == "" || peer.Uuid != info.Uuid {
+		c.JSON(http.StatusOK, gin.H{})
+		return
+	}
 	//如果在20s以内则不更新
 	if time.Now().Unix()-peer.LastOnlineTime >= 20 {
 		service.AllService.PeerService.BufferHeartbeat(peer.RowId, time.Now().Unix(), c.ClientIP())

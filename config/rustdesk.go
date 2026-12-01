@@ -21,7 +21,15 @@ type Rustdesk struct {
 	//webclient-magic-queryonline
 	WebclientMagicQueryonline int    `mapstructure:"webclient-magic-queryonline"`
 	WsHost                    string `mapstructure:"ws-host"`
+	// ShareQueryAllow lists the networks (CIDR, comma separated) allowed to call
+	// the unauthenticated /api/query-share-peer, which hbbs uses for web-client
+	// shares under must-login. Matched against the TCP peer address, not headers.
+	ShareQueryAllow string `mapstructure:"share-query-allow"`
 }
+
+// DefaultShareQueryAllow covers loopback and private networks, where hbbs
+// normally runs next to the API (same host or docker network).
+const DefaultShareQueryAllow = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 
 func (rd *Rustdesk) LoadKeyFile() {
 	// Load key file

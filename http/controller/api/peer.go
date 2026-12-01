@@ -21,7 +21,7 @@ type Peer struct {
 // @Accept  json
 // @Produce  json
 // @Param body body requstform.PeerForm true "系统信息表单"
-// @Success 200 {string} string "SYSINFO_UPDATED,ID_NOT_FOUND"
+// @Success 200 {string} string "SYSINFO_UPDATED,ID_NOT_FOUND,UUID_MISMATCH"
 // @Failure 500 {object} response.ErrorResponse
 // @Router /sysinfo [post]
 func (p *Peer) SysInfo(c *gin.Context) {
@@ -40,6 +40,19 @@ func (p *Peer) SysInfo(c *gin.Context) {
 	// alias and address book back to the client, and client reports can no
 	// longer rename or move the device.
 	pe := service.AllService.PeerService.FindById(f.Id)
+	// /api/sysinfo is unauthenticated: a known device can only be updated by the
+	// machine bound to it (same uuid). The uuid is bound when a report creates
+	// the device, when the owner or an admin logs in on the device
+	// (PeerService.RebindUuidOnLogin), or when an admin sets it. A known device
+	// without a uuid (e.g. created by an admin) is not bound by a report, so
+	// whoever knows its ID cannot claim it first.
+	// Any reply other than SYSINFO_UPDATED/ID_NOT_FOUND makes the client retry
+	// later instead of immediately.
+	if pe.RowId != 0 && (pe.Uuid == "" || pe.Uuid != f.Uuid) {
+		global.Logger.Warn(fmt.Sprintf("sysinfo uuid mismatch for peer %s from %s", f.Id, c.ClientIP()))
+		c.String(http.StatusOK, "UUID_MISMATCH")
+		return
+	}
 	applyPreset := global.Config.App.PresetAddressBook && f.PresetAddressBookName != "" &&
 		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == "")) &&
 		!service.AllService.AddressBookService.IsInAdminBooks(pe.RowId, f.Id)
