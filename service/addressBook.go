@@ -9,10 +9,14 @@ import (
 	"gorm.io/gorm"
 	"strings"
 	"sync"
+	"time"
 )
 
+// SharePeerIds holds, per shared peer ID, the connection types a web-client
+// share may still use once, with the time the share link expires (zero time:
+// the share does not expire).
 var (
-	SharePeerIds   = make(map[string]map[string]struct{})
+	SharePeerIds   = make(map[string]map[string]time.Time)
 	SharePeerIdsMu sync.Mutex
 )
 
@@ -202,18 +206,24 @@ func (s *AddressBookService) UpdateAll(u *model.AddressBook) error {
 
 // ShareByWebClient 分享
 func (s *AddressBookService) ShareByWebClient(m *model.ShareRecord) error {
-	s.AddShareByWebClientId(m.PeerId)
+	s.AddShareByWebClientId(m.PeerId, m.Expire)
 	m.ShareToken = uuid.New().String()
 	return DB.Create(m).Error
 }
 
 // 添加ShareByWebClient PeerId，初始化所有连接类型
-func (s *AddressBookService) AddShareByWebClientId(id string) {
+// expireSeconds is the share link's lifetime (0: no expiry); the slots expire
+// with it, so an unused share no longer keeps them open until a restart.
+func (s *AddressBookService) AddShareByWebClientId(id string, expireSeconds int64) {
 	SharePeerIdsMu.Lock()
 	defer SharePeerIdsMu.Unlock()
-	connTypes := make(map[string]struct{})
+	var deadline time.Time
+	if expireSeconds > 0 {
+		deadline = time.Now().Add(time.Duration(expireSeconds) * time.Second)
+	}
+	connTypes := make(map[string]time.Time)
 	for _, ct := range ShareConnTypes {
-		connTypes[ct] = struct{}{}
+		connTypes[ct] = deadline
 	}
 	SharePeerIds[id] = connTypes
 }
@@ -226,14 +236,15 @@ func (s *AddressBookService) ConsumeShareByWebClientId(id string, connType strin
 	if !ok {
 		return false
 	}
-	if _, exists := connTypes[connType]; !exists {
+	deadline, exists := connTypes[connType]
+	if !exists {
 		return false
 	}
 	delete(connTypes, connType)
 	if len(connTypes) == 0 {
 		delete(SharePeerIds, id)
 	}
-	return true
+	return deadline.IsZero() || time.Now().Before(deadline)
 }
 
 // DeleteAllShareByWebClientId 清理所有连接类型

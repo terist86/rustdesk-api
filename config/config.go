@@ -80,6 +80,7 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	// A registered default also makes env-only opt-in visible to Unmarshal.
 	v.SetDefault("app.device-address-books", false)
 	v.SetDefault("app.preset-address-book", false)
+	v.SetDefault("rustdesk.share-query-allow", DefaultShareQueryAllow)
 	// An older config.yaml lacks these, and their zero values break logins.
 	// Don't default from conf/config.yaml: much of it is placeholders.
 	v.SetDefault("app.captcha-threshold", 3)

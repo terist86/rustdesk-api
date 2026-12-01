@@ -40,6 +40,17 @@ func (p *Peer) SysInfo(c *gin.Context) {
 	// alias and address book back to the client, and client reports can no
 	// longer rename or move the device.
 	pe := service.AllService.PeerService.FindById(f.Id)
+	// /api/sysinfo is unauthenticated: a known device can only be updated by the
+	// machine that registered it (same uuid). A device without a stored uuid
+	// (e.g. created by an admin) is bound on its first report. To move an ID to
+	// new hardware, an admin deletes the device and it registers again.
+	// Any reply other than SYSINFO_UPDATED/ID_NOT_FOUND makes the client retry
+	// later instead of immediately.
+	if pe.RowId != 0 && pe.Uuid != "" && pe.Uuid != f.Uuid {
+		global.Logger.Warn(fmt.Sprintf("sysinfo uuid mismatch for peer %s from %s", f.Id, c.ClientIP()))
+		c.String(http.StatusOK, "UUID_MISMATCH")
+		return
+	}
 	applyPreset := global.Config.App.PresetAddressBook && f.PresetAddressBookName != "" &&
 		(pe.RowId == 0 || (pe.AbId == 0 && pe.Alias == "")) &&
 		!service.AllService.AddressBookService.IsInAdminBooks(pe.RowId, f.Id)
