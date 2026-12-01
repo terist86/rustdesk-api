@@ -239,7 +239,7 @@
     docker compose pull && docker compose up -d
     ```
 
-   - 镜像：`RUSTDESK_API_IMAGE`（默认 `terist86/rustdesk-api:latest`）和 `RUSTDESK_API_WEB_IMAGE`（默认 `terist86/rustdesk-api-web:latest`）。
+   - GHCR 镜像：`RUSTDESK_API_IMAGE`（默认 `ghcr.io/terist86/rustdesk-api:latest`）和 `RUSTDESK_API_WEB_IMAGE`（默认 `ghcr.io/terist86/rustdesk-api-web:latest`）。若镜像为私有，请先执行 `docker login ghcr.io`（需 `read:packages` 权限的令牌）。
    - `RUSTDESK_API_RUSTDESK_API_SERVER` 为界面容器的公网地址。
    - 默认信任界面容器的 `X-Forwarded-For`（私有网段，`RUSTDESK_API_GIN_TRUST_PROXY`）。
    - hbbs 必须直连 API（compose 网络内 `http://api:21114`），不能经过界面容器，见 `RUSTDESK_API_RUSTDESK_SHARE_QUERY_ALLOW`。

@@ -4,8 +4,9 @@
 #
 #   docker compose pull && docker compose up -d
 #
-# Images: RUSTDESK_API_IMAGE (built by this repo's release workflow) and
-# RUSTDESK_API_WEB_IMAGE (admin UI). To build both from source instead, use
+# Images (GHCR): RUSTDESK_API_IMAGE (built by this repo's release workflow) and
+# RUSTDESK_API_WEB_IMAGE (admin UI). For private GHCR packages run
+# "docker login ghcr.io" first. To build both from source instead, use
 # docker-compose-dev.yaml.
 #
 # hbbs (rustdesk-server) with must-login calls /api/query-share-peer, which only
@@ -16,7 +17,7 @@
 #     http://127.0.0.1:21120
 services:
   api:
-    image: ${RUSTDESK_API_IMAGE:-terist86/rustdesk-api:latest}
+    image: ${RUSTDESK_API_IMAGE:-ghcr.io/terist86/rustdesk-api:latest}
     container_name: rustdesk-api
     environment:
       - TZ=Asia/Shanghai
@@ -39,7 +40,7 @@ services:
     restart: unless-stopped
 
   ui:
-    image: ${RUSTDESK_API_WEB_IMAGE:-terist86/rustdesk-api-web:latest}
+    image: ${RUSTDESK_API_WEB_IMAGE:-ghcr.io/terist86/rustdesk-api-web:latest}
     container_name: rustdesk-api-web
     environment:
       - API_UPSTREAM=http://api:21114

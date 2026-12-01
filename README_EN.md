@@ -246,8 +246,9 @@ bound to it (the uuid the RustDesk client sends). The uuid is bound when the dev
     docker compose pull && docker compose up -d
     ```
 
-   - Images: `RUSTDESK_API_IMAGE` (default `terist86/rustdesk-api:latest`) and `RUSTDESK_API_WEB_IMAGE` (default
-     `terist86/rustdesk-api-web:latest`).
+   - Images on GHCR: `RUSTDESK_API_IMAGE` (default `ghcr.io/terist86/rustdesk-api:latest`) and
+     `RUSTDESK_API_WEB_IMAGE` (default `ghcr.io/terist86/rustdesk-api-web:latest`). If the packages are private,
+     run `docker login ghcr.io` (token with `read:packages`) first.
    - `RUSTDESK_API_RUSTDESK_API_SERVER` is the public URL of the UI container.
    - The UI container's `X-Forwarded-For` is trusted by default (private network, `RUSTDESK_API_GIN_TRUST_PROXY`).
    - hbbs must call the API directly (`http://api:21114` on the compose network), not through the UI container,
