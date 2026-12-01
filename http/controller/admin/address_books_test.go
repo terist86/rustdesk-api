@@ -75,7 +75,8 @@ func call(t *testing.T, user uint, handler gin.HandlerFunc, method, path, body s
 	t.Helper()
 	r := gin.New()
 	r.Handle(method, strings.Split(path, "?")[0], func(c *gin.Context) {
-		c.Set("curUser", &model.User{IdModel: model.IdModel{Id: user}, GroupId: user})
+		isAdmin := user == 1 // user 1 is the built-in admin
+		c.Set("curUser", &model.User{IdModel: model.IdModel{Id: user}, GroupId: user, IsAdmin: &isAdmin})
 		handler(c)
 	})
 	w := httptest.NewRecorder()

@@ -25,11 +25,10 @@ func Init(g *gin.Engine) {
 
 	ConfigBind(adg)
 
-	// 共享地址簿名称列表，无需认证
-	adg.GET("/my/address_book_collection/list_shared", (&my.AddressBookCollection{}).ListShared)
-
 	adg.Use(middleware.BackendUserAuth())
 	adg.Use(middleware.OperationLog())
+	// 共享地址簿名称列表，需要登录 (was unauthenticated and leaked the admin's book names)
+	adg.GET("/my/address_book_collection/list_shared", (&my.AddressBookCollection{}).ListShared)
 	//FileBind(adg)
 	UserBind(adg)
 	GroupBind(adg)

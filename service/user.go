@@ -176,7 +176,14 @@ func (us *UserService) Create(u *model.User) error {
 	u.Username = us.formatUsername(u.Username)
 	var err error
 	if u.Password == "" {
-		u.Password = utils.DefaultInitPassword
+		// No password given (the admin create form has no password field).
+		// Use an unguessable random one, so the account cannot log in until an
+		// admin sets a password, as upstream did. A shared default like "1234"
+		// let anyone log in to every newly created account.
+		u.Password = utils.RandomString(32)
+		if u.Password == "" {
+			return errors.New("OperationFailed")
+		}
 	}
 	u.Password, err = utils.EncryptPassword(u.Password)
 	if err != nil {
@@ -296,7 +303,7 @@ func (us *UserService) UpdatePassword(u *model.User, password string) error {
 
 // IsAdmin 是否管理员
 func (us *UserService) IsAdmin(u *model.User) bool {
-	return u != nil && *u.IsAdmin
+	return u != nil && u.IsAdmin != nil && *u.IsAdmin
 }
 
 // RouteNames

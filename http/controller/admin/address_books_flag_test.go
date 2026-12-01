@@ -31,6 +31,18 @@ func TestDisabledSchemeRestoresLegacyInventory(t *testing.T) {
 	}
 }
 
+func TestLegacyInventoryHidesUnclaimedDevicesFromRegularUsers(t *testing.T) {
+	fixture(t)
+	legacyMode(t)
+	global.Config.App.TeamMode = false
+	r := call(t, 2, (&my.Peer{}).List, "GET", "/list?page=1", "")
+	success(t, r)
+	data := r["data"].(map[string]interface{})
+	if data["total"] != float64(1) || data["list"].([]interface{})[0].(map[string]interface{})["id"] != "103" {
+		t.Fatalf("regular user must see only their own device: %v", data)
+	}
+}
+
 func TestDisabledSchemeRestoresLegacyCleanupAndAlias(t *testing.T) {
 	db := fixture(t)
 	legacyMode(t)
